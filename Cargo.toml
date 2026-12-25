@@ -1,0 +1,21 @@
+[package]
+name = "ascii-rpg"
+version = "0.1.0"
+edition = "2021"
+description = "A 2D action RPG drawn in text, with a side panel for your Claude Code chats"
+license = "MIT"
+
+[dependencies]
+crossterm = "0.29"
+serde_json = "1"
+unicode-width = "0.2"
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+panic = "unwind"
+
+[[bin]]
+name = "bells"
+path = "src/main.rs"
