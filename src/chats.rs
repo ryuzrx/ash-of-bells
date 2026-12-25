@@ -56,6 +56,16 @@ fn words(content: &Value) -> String {
     }
 }
 
+/// A person's message inside the wrapper that Claude projects put around it, or nothing.
+fn typed(body: &str) -> String {
+    body.split("<message ").skip(1).filter_map(|m| {
+        let (tag, rest) = m.split_once('>')?;
+        if !tag.contains("from=\"human\"") { return None; }
+        let text = rest.split_once("</message>")?.0;
+        Some(text.replace("&lt;", "<").replace("&gt;", ">").replace("&amp;", "&"))
+    }).last().unwrap_or_default()
+}
+
 fn absorb(log: &mut Log, line: &str) {
     let Ok(v) = serde_json::from_str::<Value>(line) else { return };
     let text = |k: &str| clean(v[k].as_str().unwrap_or(""));
@@ -69,8 +79,9 @@ fn absorb(log: &mut Log, line: &str) {
             let me = kind == "user";
             let body = words(&v["message"]["content"]);
             log.ended = if me { body.starts_with("[Request interrupted") } else { matches!(v["message"]["stop_reason"].as_str(), Some("end_turn" | "stop_sequence")) };
-            // Text in angle brackets was added by Claude Code, not typed.
-            if body.trim().is_empty() || (me && body.trim_start().starts_with('<')) { return; }
+            // Text in angle brackets was added by Claude Code. Only a person's message inside it was typed.
+            let body = if me && body.trim_start().starts_with('<') { typed(&body) } else { body };
+            if body.trim().is_empty() { return; }
             let body: String = clean(&body).chars().take(1500).collect();
             if me && log.first.is_empty() { log.first = body.clone(); }
             log.said.push((me, body));
@@ -162,7 +173,7 @@ fn scan(root: &Path, live: &HashMap<String, (State, String, String)>, cache: &mu
         // Chats Claude Code doesn't list, such as the desktop app's, are judged by their transcript.
         let within = |s| when.elapsed().map_or(true, |a| a < Duration::from_secs(s));
         let state = now.map_or(if log.ended && within(300) { State::Done } else if !log.ended && within(900) { State::Working } else { State::Quiet }, |n| n.0.clone());
-        let title = [&log.named, &log.titled, &log.first].into_iter().find(|t| !t.is_empty()).cloned().or(now.map(|n| n.1.clone())).unwrap_or_default();
+        let title = [&log.named, &log.titled, &log.first].into_iter().find(|t| !t.is_empty()).cloned().or(now.map(|n| n.1.clone())).filter(|t| !t.is_empty()).unwrap_or_else(|| "Untitled chat".into());
         let folder = log.cwd.rsplit('/').next().unwrap_or("").to_string();
         chats.push(Chat { id, title, folder, state, when, said: log.said.clone() });
     }
@@ -337,6 +348,14 @@ mod tests {
         ]);
         assert_eq!(l.said, vec![(true, "fix the cart".into()), (false, "Done. It works.".into())]);
         assert_eq!((l.titled.as_str(), l.cwd.as_str(), l.ended), ("Fix the cart", "/w/shop", true));
+    }
+    #[test]
+    fn finds_messages_from_projects() {
+        let l = log(&[
+            r#"{"type":"user","message":{"content":"<wake reason=\"mention\">\n<message trigger=\"true\" from=\"human\" id=\"x\">make it 2 &gt; 1</message><system-note>no</system-note></wake>"}}"#,
+            r#"{"type":"user","message":{"content":"<wake><message from=\"bot\">skip me</message></wake>"}}"#,
+        ]);
+        assert_eq!((l.first.as_str(), l.said.len()), ("make it 2 > 1", 1));
     }
     #[test]
     fn a_running_tool_is_not_finished() {

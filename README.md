@@ -49,7 +49,7 @@ finishes or asks you something, a banner appears and the terminal bell rings onc
 
 - It only reads. The game never sends messages, changes chats or uploads anything. You answer in Claude Code as usual.
 - It reads the chat files in `~/.claude/projects` (or `CLAUDE_CONFIG_DIR`) and runs `claude agents --json` every few seconds.
-- Chats that run in the cloud aren't stored on your computer, so they don't appear.
+- Chats that run in the cloud aren't stored on your computer, so they don't appear. Project chats that run on your computer do.
 - The format of the chat files is internal to Claude Code, so a new version can break titles or messages until the game is updated.
 - The panel shows real chat text. Close it, or run `bells --no-chats`, before you share your screen.
 
